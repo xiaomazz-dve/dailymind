@@ -1,4 +1,13 @@
 #!/bin/bash
+# ============================================================================
+# LEGACY —— 旧版 WebView 壳的手工构建脚本（已废弃）
+# 仅对应旧目录 daily-mind-app/android/（1.3 版壳），不参与当前 APK 发布，
+# 不得用于构建或发布官方 APK。
+# 当前官方构建入口：daily-mind-app/app/build.gradle.kts（Gradle + Chaquopy），
+# 由 GitHub Actions 执行：.github/workflows/build-apk.yml（调试）与
+# .github/workflows/release-apk.yml（正式签名发布）。
+# 保留本脚本仅供查阅历史；如只想了解旧壳，请看 android/LEGACY.md。
+# ============================================================================
 # 构建每日大脑独立安卓应用（WebView 壳，连接本机 127.0.0.1:8790 后台）
 # 注意：这是旧的手工 aapt2/javac 构建（构建 android/ 目录）。当前正式构建走 Gradle
 # （daily-mind-app/app 模块 + Chaquopy，CI 用 build-apk.yml）。

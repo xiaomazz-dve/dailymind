@@ -1,6 +1,7 @@
 # 每日大脑独立 APP + 内置 AI Agent —— 技术实施方案
 
 > 状态：待用户确认（2026-12-28）
+> 状态更新（2026-12-30）：本文为 2.0 早期技术方案存档；2.0.2 已按 Chaquopy + Gradle 路线发布。当前官方构建入口是 `daily-mind-app/app/build.gradle.kts`，由 `.github/workflows/build-apk.yml`（调试）与 `.github/workflows/release-apk.yml`（正式签名）构建；下文文件清单中计划放在 `daily-mind-app/android/…` 的 2.0 原生代码实际位于 `daily-mind-app/app/…`，旧 `android/` 目录与 `build_apk.sh` 已标记为 LEGACY，不参与当前 APK 发布。
 > 范围：审查结论、架构方案、分阶段计划、文件修改清单、数据迁移、风险与工作量。
 > 原则：先方案、后实施；每阶段测试通过再进入下一阶段；不推倒重写、不丢历史数据。
 

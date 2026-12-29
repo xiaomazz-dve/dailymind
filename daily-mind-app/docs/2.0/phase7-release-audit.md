@@ -1,5 +1,7 @@
 # 阶段 7 发布收尾审计（2026-12-30）
 
+> 后续状态（2026-12-30 2.0.2 发布后）：本文是 2.0.1 时点的审计快照。所列缺口已在 2.0.2 关闭：`release-apk.yml` 先跑测试再用发布密钥签名构建，`scripts/verify_apk.py` 做发布预检，隐私政策、第三方许可、发布说明已补齐，`daily-mind-app/README.md` 已改为当前的 Gradle + Chaquopy 与 GitHub Actions 构建描述。当前官方构建入口是 `daily-mind-app/app/build.gradle.kts`；`daily-mind-app/android/` 与 `daily-mind-app/build_apk.sh` 已标记为 **LEGACY**，不参与当前 APK 发布。
+
 审计对象：`main` 分支 `b7e96a3`（今日大脑 2.0.1，versionCode 6），以及当时手机上的 CI 调试签名安装包。  
 审计依据：用户给出的 2.0 八阶段计划中的「阶段 7：测试、打包与正式发布」，并结合后续已变更的范围（文字助手；语音已移除；链接粘贴导入已移除；得到大脑改为官方接口）。
 

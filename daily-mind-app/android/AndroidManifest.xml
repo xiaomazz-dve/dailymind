@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- LEGACY：此清单属于 2.0 之前的旧版 WebView 壳，不参与当前 APK 发布；当前清单见 app/src/main/AndroidManifest.xml。 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.xiaomazz.dailymind"
     android:versionCode="4"

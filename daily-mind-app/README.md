@@ -35,10 +35,12 @@
 
 ## 构建与发布
 
-正式 APK **只走 GitHub Actions 构建**：本机是 arm64 手机环境，无法运行 Android 的 x86_64 `aapt2`；调试构建也由 CI 完成。
+官方 APK 的构建入口是 `daily-mind-app/app/build.gradle.kts`（Gradle + Chaquopy），并且**只走 GitHub Actions 构建**：本机是 arm64 手机环境，无法运行 Android 的 x86_64 `aapt2`；调试构建也由 CI 完成。
 
 - 调试构建：`.github/workflows/build-apk.yml` → `gradle --no-daemon assembleDebug`，产物是 `dailymind-debug-apk`，仅用于开发自测。
 - 正式发布：`.github/workflows/release-apk.yml` → 先跑 `make test`，再用长期发布密钥签名 `assembleRelease`，并用 `scripts/verify_apk.py` 校验包名、版本、应用名、权限、签名证书、ABI、是否可调试和关键资源。
+
+> **LEGACY（不参与当前 APK 发布）**：`daily-mind-app/android/` 是 2.0 之前的旧版 WebView 壳，`daily-mind-app/build_apk.sh` 是配套的手工 `aapt2 + javac + d8` 脚本。两者都已被 Gradle + Chaquopy 构建取代，仅作历史保留，**不要用它们构建或发布官方 APK**。说明见 [`android/LEGACY.md`](android/LEGACY.md)。
 
 正式构建需要仓库 Secrets：`DAILYMIND_KEYSTORE_BASE64`、`DAILYMIND_KEYSTORE_PASSWORD`、`DAILYMIND_KEY_ALIAS`、`DAILYMIND_KEY_PASSWORD`。发布密钥和口令不在仓库里，只保存在维护者本机安全位置和 GitHub Secrets 中；丢失发布密钥将导致以后无法覆盖升级，请务必备份。
 
@@ -75,4 +77,4 @@ python3 scripts/verify_apk.py path/to/dailymind-2.0.2-release.apk
 - 不保证满足应用商店的上架、备案或资质要求；面向能自行安装 APK 的用户。
 - AI 功能需要自备 OpenAI 兼容模型 Key；不配置时本地记录、查看、整理功能仍可用。
 - DeepSeek/Grok 读屏、DSH Go 对话来源依赖额外环境；得到大脑官方接口、文件导入、分享和手动记录不依赖这些环境。
-- 旧的手工构建脚本 [`build_apk.sh`](build_apk.sh) 仅对应早期 `android/` 壳，已被 Chaquopy + Gradle 构建取代，不用于正式发布。
+- 旧版 `android/` 壳与手工脚本 [`build_apk.sh`](build_apk.sh) 是 **LEGACY**，已被 Chaquopy + Gradle 构建取代，不参与当前 APK 发布；详见 [`android/LEGACY.md`](android/LEGACY.md)。
