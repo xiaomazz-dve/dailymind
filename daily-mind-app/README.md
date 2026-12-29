@@ -2,7 +2,7 @@
 
 **今日大脑**是一个本地优先的个人信息整理工具：把每天看到的链接、AI 聊天、笔记和随手记收进收件箱，生成今日总结、日报/周报/月报，管理待办和学习计划，并内置一个能查数据、能帮操作（写操作先确认）的 AI 助手。
 
-当前版本：**2.0.2（versionCode 7）**，包名 `com.xiaomazz.dailymind`，minSdk 26（Android 8.0+），当前只打包 `arm64-v8a`。
+当前版本：**2.0.3（versionCode 8）**，包名 `com.xiaomazz.dailymind`，minSdk 26（Android 8.0+），当前只打包 `arm64-v8a`。
 
 独立版不需要 DSH Go 或 Termux：APK 内用 Chaquopy 嵌入 Python 后端，界面由 WebView 加载同一份本地服务；数据保存在应用私有目录。没有账号系统，也没有广告或统计 SDK。
 
@@ -23,13 +23,13 @@
 
 ## 安装
 
-从 GitHub Actions 的 `Release APK (Chaquopy)` 工作流下载 `dailymind-2.0.2-release.apk`（或之后的正式版），在手机上允许「安装未知来源应用」后安装。
+从 GitHub Releases 下载最新的 `dailymind-2.0.3-release.apk`，在手机上允许「安装未知来源应用」后安装。
 
 **关于升级：**
 
-- 2.0.0 / 2.0.1 是 CI 调试签名包，和 2.0.2 正式签名不同，**不能直接覆盖安装**。请先在应用里「数据管理 → 导出备份」，再卸载旧版、安装本版；
+- 2.0.0 / 2.0.1 是 CI 调试签名包，和正式签名不同，**不能直接覆盖安装**。请先在应用里「数据管理 → 导出备份」，再卸载旧版、安装本版；
 - 卸载会清空应用私有数据和系统安全存储中的 API Key，重装后需要重新填写模型 Key 和得到大脑 API Key，再用备份恢复记录；
-- 2.0.2 使用长期保留的发布密钥签名，之后的正式版可以正常覆盖升级。
+- 2.0.2 及之后的正式版使用长期保留的发布密钥签名，可以直接覆盖升级（例如 2.0.2 → 2.0.3），不会清空数据或 API Key。
 
 首次打开如果从旧版共享目录导入数据，原目录 `/sdcard/Download/DSH-Go/DailyMind/` 不会被删除。
 
@@ -48,7 +48,7 @@
 
 ```sh
 make test
-python3 scripts/verify_apk.py path/to/dailymind-2.0.2-release.apk
+python3 scripts/verify_apk.py path/to/dailymind-2.0.3-release.apk
 ```
 
 ## 数据与隐私

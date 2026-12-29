@@ -11,8 +11,8 @@
 ## 下载
 
 - 最新正式版：[Releases](https://github.com/xiaomazz-dve/dailymind/releases)
-- 当前正式版：**2.0.2**（`versionCode 7`，Android 8.0+，`arm64-v8a`）
-- 安装包：`dailymind-2.0.2-release.apk`
+- 当前正式版：**2.0.3**（`versionCode 8`，Android 8.0+，`arm64-v8a`）
+- 安装包：`dailymind-2.0.3-release.apk`
 
 安装、卸载和升级注意事项见 [发布说明](daily-mind-app/docs/release-notes.md)。
 
@@ -58,7 +58,7 @@ sh scripts/test.sh
 
 - Node：`local-daily-mind/test/plugin.test.mjs`、`local-daily-mind/test/app_logic.test.mjs`
 - Python：`python3 -m unittest discover -s local-daily-mind/test -p 'test_*.py' -v`
-- 发布前 APK 检查：`python3 scripts/verify_apk.py path/to/dailymind-2.0.2-release.apk`
+- 发布前 APK 检查：`python3 scripts/verify_apk.py path/to/dailymind-2.0.3-release.apk`
 
 ### 构建 APK
 

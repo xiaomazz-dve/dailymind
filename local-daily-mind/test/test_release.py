@@ -72,8 +72,8 @@ class ReleaseConfigurationTest(unittest.TestCase):
         strings = _text(APP / "src/main/res/values/strings.xml")
         self.assertIn("今日大脑", strings)
         gradle = _text(APP / "build.gradle.kts")
-        self.assertIn('versionName = "2.0.2"', gradle)
-        self.assertIn("versionCode = 7", gradle)
+        self.assertIn('versionName = "2.0.3"', gradle)
+        self.assertIn("versionCode = 8", gradle)
         self.assertIn("DAILYMIND_RELEASE_KEYSTORE", gradle)
         self.assertIn("signingConfigs", gradle)
         self.assertNotIn("storePassword = \"", gradle)
@@ -96,7 +96,7 @@ class ReleaseConfigurationTest(unittest.TestCase):
         ):
             self.assertIn(f"secrets.{secret}", workflow)
         self.assertNotIn("assembleDebug", workflow)
-        self.assertNotIn("dailymind-2.0.2-release.apk", workflow)
+        self.assertNotIn("dailymind-2.0.3-release.apk", workflow)
         self.assertIn("verify_apk.py --print-version", workflow)
         self.assertIn("dailymind-${VERSION_NAME}-release.apk", workflow)
         self.assertIn("steps.version.outputs.apk_name", workflow)
@@ -133,8 +133,8 @@ class ReleaseConfigurationTest(unittest.TestCase):
         self.assertNotEqual(conflict.returncode, 0)
 
         source = _text(script)
-        self.assertNotIn('EXPECTED_VERSION_NAME = "2.0.2"', source)
-        self.assertNotIn('EXPECTED_VERSION_CODE = "7"', source)
+        self.assertNotIn('EXPECTED_VERSION_NAME = "2.0.3"', source)
+        self.assertNotIn('EXPECTED_VERSION_CODE = "8"', source)
 
     def test_release_docs_cover_required_topics(self) -> None:
         privacy = _text(APP_ROOT / "docs/privacy-policy.md")
@@ -144,10 +144,10 @@ class ReleaseConfigurationTest(unittest.TestCase):
         for needle in ("Chaquopy", "CPython", "AndroidX", "WorkManager"):
             self.assertIn(needle, notices)
         notes = _text(APP_ROOT / "docs/release-notes.md")
-        for needle in ("2.0.2", "versionCode 7", "卸载", "调试", "arm64-v8a"):
+        for needle in ("2.0.3", "versionCode 8", "卸载", "调试", "arm64-v8a"):
             self.assertIn(needle, notes)
         readme = _text(APP_ROOT / "README.md")
-        for needle in ("今日大脑", "Chaquopy", "2.0.2", "release-apk.yml", "不需要 DSH Go"):
+        for needle in ("今日大脑", "Chaquopy", "2.0.3", "release-apk.yml", "不需要 DSH Go"):
             self.assertIn(needle, readme)
         guide = _text(ROOT / "local-daily-mind/backend/app/docs/usage-guide.md")
         self.assertIn("隐私政策", guide)

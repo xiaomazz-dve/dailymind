@@ -1,5 +1,26 @@
 # 今日大脑发布说明
 
+## 2.0.3（2026-12-30）— 安全与稳定性更新
+
+版本：`versionName 2.0.3` / `versionCode 8`
+安装包：`dailymind-2.0.3-release.apk`（[Releases](https://github.com/xiaomazz-dve/dailymind/releases) 附件）
+适用：Android 8.0 及以上（minSdk 26），当前仅打包 `arm64-v8a`。
+
+### 2.0.3 的变化
+
+- WebView 只信任当前本地服务的精确来源（`http://127.0.0.1:<当前端口>`）；其他本地端口不再被信任，外部 http/https 链接交给系统浏览器。
+- JS 桥增加页面来源校验和参数校验：分享队列、toast、文件保存/文件名/MIME、文件选择、剪贴板和主屏幕快捷方式。
+- 后台定时任务区分瞬时失败与永久失败；瞬时失败有限重试，失败状态、原因和连续失败次数写入应用私有 `tick-status.json`，原因脱敏截断。
+- 发布流程从 Gradle 读取 `versionName`/`versionCode` 并自动命名 APK；APK 校验读取安装包自身版本，继续校验签名证书、包名、ABI、权限和不可调试状态。
+- 旧版 `android/` 壳和 `build_apk.sh` 标记为 LEGACY，文档统一指向 Gradle + Chaquopy 的 GitHub Actions 构建。
+- 核心文件拆分（原任务 5）按产品决定暂缓，本次未执行。
+
+### 升级说明
+
+- 2.0.2 正式版与本版使用同一发布密钥，**可以直接覆盖升级**，不会清空现有数据或 API Key。
+- 2.0.0 / 2.0.1 调试签名包仍需先导出备份，再卸载旧版安装。
+- 不修改数据库结构、API Key 存储、包名、AI 权限模型和语音设置；不新增 Android 权限。
+
 ## 2.0.2（2026-12-30）— 正式签名版
 
 版本：`versionName 2.0.2` / `versionCode 7`  
