@@ -3,7 +3,10 @@
 
 Usage:
     python3 scripts/verify_apk.py path/to/app-release.apk
+    python3 scripts/verify_apk.py --print-version
 
+The expected versionName/versionCode are read from
+daily-mind-app/app/build.gradle.kts, the single source of version truth.
 Requires Android build-tools (`aapt2`, `apksigner`) on PATH or in
 $ANDROID_HOME/build-tools/<version>/.  This script is intentionally read-only.
 """
@@ -17,16 +20,18 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from pathlib import Path
 
 EXPECTED_PACKAGE = "com.xiaomazz.dailymind"
-EXPECTED_VERSION_NAME = "2.0.2"
-EXPECTED_VERSION_CODE = "7"
 EXPECTED_SIGNER_SHA256 = "a1fb4d86adb6e244923b0d5874fb9c36054cc71c31929bed49b6afd55002611d"
 EXPECTED_LABEL = "今日大脑"
 EXPECTED_ABI = "arm64-v8a"
 EXPECTED_MIN_SDK = "26"
 EXPECTED_TARGET_SDK = "36"
 MAX_SIZE_MB = 45
+DEFAULT_GRADLE_FILE = (
+    Path(__file__).resolve().parents[1] / "daily-mind-app" / "app" / "build.gradle.kts"
+)
 
 REQUIRED_PERMISSIONS = {
     "android.permission.INTERNET",
@@ -93,6 +98,31 @@ def run(cmd: list[str]) -> str:
     return proc.stdout
 
 
+def parse_gradle_version(text: str) -> tuple[str, str]:
+    """Extract (versionName, versionCode) from the app's Gradle build file."""
+    version_names = re.findall(
+        r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*(?://.*)?$', text
+    )
+    version_codes = re.findall(
+        r"(?m)^\s*versionCode\s*=\s*(\d+)\s*(?://.*)?$", text
+    )
+    if len(version_names) != 1 or len(version_codes) != 1:
+        raise SystemExit(
+            "expected exactly one versionName and one versionCode in build.gradle.kts "
+            f"(found {len(version_names)} versionName, {len(version_codes)} versionCode)"
+        )
+    return version_names[0], version_codes[0]
+
+
+def read_gradle_version(path: Path) -> tuple[str, str]:
+    if not path.is_file():
+        raise SystemExit(f"Gradle build file not found: {path}")
+    try:
+        return parse_gradle_version(path.read_text(encoding="utf-8"))
+    except SystemExit as exc:
+        raise SystemExit(f"{path}: {exc}") from exc
+
+
 def parse_badging(text: str) -> dict:
     result: dict = {"permissions": {}}
     pkg = re.search(
@@ -134,18 +164,59 @@ def parse_xmltree_manifest(text: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("apk")
-    parser.add_argument("--version-name", default=EXPECTED_VERSION_NAME)
-    parser.add_argument("--version-code", default=EXPECTED_VERSION_CODE)
+    parser.add_argument("apk", nargs="?")
+    parser.add_argument(
+        "--gradle-file",
+        default=str(DEFAULT_GRADLE_FILE),
+        help="Gradle build file that defines versionName/versionCode "
+             "(default: daily-mind-app/app/build.gradle.kts in this repo)",
+    )
+    parser.add_argument(
+        "--print-version",
+        action="store_true",
+        help="print 'versionName versionCode' from Gradle and exit",
+    )
+    parser.add_argument(
+        "--version-name",
+        default=None,
+        help="optional assertion for expected versionName; must match Gradle",
+    )
+    parser.add_argument(
+        "--version-code",
+        default=None,
+        help="optional assertion for expected versionCode; must match Gradle",
+    )
     parser.add_argument("--signer-sha256", default=EXPECTED_SIGNER_SHA256)
     parser.add_argument("--allow-debug", action="store_true",
                         help="local smoke only: skip signature and debuggable checks")
     args = parser.parse_args()
 
+    gradle_path = Path(args.gradle_file)
+    expected_version_name, expected_version_code = read_gradle_version(gradle_path)
+    if args.version_name is not None and args.version_name != expected_version_name:
+        raise SystemExit(
+            f"--version-name {args.version_name} does not match Gradle versionName "
+            f"{expected_version_name} in {gradle_path}"
+        )
+    if args.version_code is not None and args.version_code != expected_version_code:
+        raise SystemExit(
+            f"--version-code {args.version_code} does not match Gradle versionCode "
+            f"{expected_version_code} in {gradle_path}"
+        )
+    if args.print_version:
+        print(f"{expected_version_name} {expected_version_code}")
+        return 0
+    if not args.apk:
+        parser.error("the following arguments are required: apk")
     apk = args.apk
+
     if not os.path.isfile(apk):
         raise SystemExit(f"APK not found: {apk}")
 
+    print(
+        f"expected version from Gradle ({gradle_path}): "
+        f"{expected_version_name} (versionCode {expected_version_code})"
+    )
     aapt2 = find_tool("AAPT2", "aapt2")
     apksigner = find_tool("APKSIGNER", "apksigner")
     failures: list[str] = []
@@ -163,10 +234,10 @@ def main() -> int:
     badging = parse_badging(badging_text)
     check(badging.get("package") == EXPECTED_PACKAGE,
           f"package is {EXPECTED_PACKAGE} (got {badging.get('package')})")
-    check(badging.get("version_name") == args.version_name,
-          f"versionName is {args.version_name} (got {badging.get('version_name')})")
-    check(badging.get("version_code") == args.version_code,
-          f"versionCode is {args.version_code} (got {badging.get('version_code')})")
+    check(badging.get("version_name") == expected_version_name,
+          f"versionName is {expected_version_name} (got {badging.get('version_name')})")
+    check(badging.get("version_code") == expected_version_code,
+          f"versionCode is {expected_version_code} (got {badging.get('version_code')})")
     check(badging.get("label") == EXPECTED_LABEL,
           f"application label is {EXPECTED_LABEL} (got {badging.get('label')})")
     check(badging.get("min_sdk") == EXPECTED_MIN_SDK,

@@ -77,18 +77,35 @@ jobs:
           DAILYMIND_RELEASE_KEY_PASSWORD: ${{ secrets.DAILYMIND_KEY_PASSWORD }}
         run: gradle --no-daemon assembleRelease
 
+      - name: Read release version from Gradle
+        id: version
+        run: |
+          set -eu
+          VERSION_OUTPUT=$(python3 scripts/verify_apk.py --print-version)
+          read -r VERSION_NAME VERSION_CODE <<<"$VERSION_OUTPUT"
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::Could not read versionName/versionCode from Gradle"
+            exit 1
+          fi
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "apk_name=dailymind-${VERSION_NAME}-release.apk" >> "$GITHUB_OUTPUT"
+          echo "Release version: ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+
       - name: Verify release APK
+        env:
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
         run: |
           set -eu
           APK=$(ls daily-mind-app/app/build/outputs/apk/release/*.apk | head -1)
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           python3 scripts/verify_apk.py "$APK"
           mkdir -p dist
-          cp "$APK" dist/dailymind-2.0.2-release.apk
+          cp "$APK" "dist/$APK_NAME"
 
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
           name: dailymind-release-apk
-          path: dist/dailymind-2.0.2-release.apk
+          path: dist/${{ steps.version.outputs.apk_name }}
           if-no-files-found: error

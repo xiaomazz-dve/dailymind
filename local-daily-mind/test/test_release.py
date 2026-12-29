@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -94,6 +96,45 @@ class ReleaseConfigurationTest(unittest.TestCase):
         ):
             self.assertIn(f"secrets.{secret}", workflow)
         self.assertNotIn("assembleDebug", workflow)
+        self.assertNotIn("dailymind-2.0.2-release.apk", workflow)
+        self.assertIn("verify_apk.py --print-version", workflow)
+        self.assertIn("dailymind-${VERSION_NAME}-release.apk", workflow)
+        self.assertIn("steps.version.outputs.apk_name", workflow)
+
+    def test_verify_apk_reads_expected_version_from_gradle(self) -> None:
+        script = ROOT / "scripts" / "verify_apk.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "--print-version"],
+            text=True, capture_output=True, check=True,
+        )
+        version_name, version_code = result.stdout.strip().split()
+        gradle = _text(APP / "build.gradle.kts")
+        self.assertIn(f'versionName = "{version_name}"', gradle)
+        self.assertIn(f"versionCode = {version_code}", gradle)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            alternate = Path(tmp) / "build.gradle.kts"
+            alternate.write_text(
+                'android {\n    defaultConfig {\n'
+                '        versionCode = 99\n        versionName = "9.9.9"\n'
+                '    }\n}\n',
+                encoding="utf-8",
+            )
+            changed = subprocess.run(
+                [sys.executable, str(script), "--gradle-file", str(alternate), "--print-version"],
+                text=True, capture_output=True, check=True,
+            )
+            conflict = subprocess.run(
+                [sys.executable, str(script), "--gradle-file", str(alternate),
+                 "--print-version", "--version-name", "8.8.8"],
+                text=True, capture_output=True,
+            )
+        self.assertEqual(changed.stdout.strip(), "9.9.9 99")
+        self.assertNotEqual(conflict.returncode, 0)
+
+        source = _text(script)
+        self.assertNotIn('EXPECTED_VERSION_NAME = "2.0.2"', source)
+        self.assertNotIn('EXPECTED_VERSION_CODE = "7"', source)
 
     def test_release_docs_cover_required_topics(self) -> None:
         privacy = _text(APP_ROOT / "docs/privacy-policy.md")
