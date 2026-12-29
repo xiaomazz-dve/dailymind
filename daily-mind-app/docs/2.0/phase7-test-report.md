@@ -4,6 +4,8 @@
 对应代码：`main` 提交 `e427598`（在 `66eeadf` 的发布收尾改动上修复了 APK 校验脚本）。  
 正式构建工作流：GitHub Actions `release-apk.yml`，运行 `52568236697`，成功。
 
+> 迁移更新：2026-12-30 今日大脑拆分为独立仓库 `xiaomazz-dve/dailymind`。在新仓库提交 `bc28c3d` 上重新运行 `release-apk.yml`（运行 `52572150549`）成功，产物 SHA-256 为 `00e5e0291ab37a8597efd7e036512f8a80c6abce7e231b5a89bd703058b2f986`；新仓库已发布 GitHub Release `v2.0.2`。下面第 1–3 节保留拆分前（旧仓库）的验证记录。
+
 ## 1. 发布产物
 
 | 项目 | 结果 |

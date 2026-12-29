@@ -3,7 +3,7 @@
 ## 2.0.2（2026-12-30）— 正式签名版
 
 版本：`versionName 2.0.2` / `versionCode 7`  
-安装包：`dailymind-2.0.2-release.apk`（GitHub Actions 的 release workflow 产物）  
+安装包：`dailymind-2.0.2-release.apk`（[Releases](https://github.com/xiaomazz-dve/dailymind/releases) 附件）  
 适用：Android 8.0 及以上（minSdk 26），当前仅打包 `arm64-v8a`。
 
 ### 2.0.2 的变化
