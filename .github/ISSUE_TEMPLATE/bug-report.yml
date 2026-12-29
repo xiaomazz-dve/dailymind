@@ -1,0 +1,73 @@
+name: Bug 报告
+description: App 不工作、报错或与预期不符
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先查看 README 和使用说明；提交前请删除日志里的密钥、验证码、聊天记录等敏感信息。
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及部分
+      options:
+        - Android 应用界面 / 交互
+        - 今日总结 / 报告 / AI 助手
+        - 得到大脑采集
+        - 导入 / 备份 / 恢复
+        - DSH Go 插件（local-daily-mind）
+        - 构建 / 发布
+        - 其他 / 不确定
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: 今日大脑版本
+      placeholder: 例如 2.0.2
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 手机与系统（可选）
+      placeholder: 例如 vivo / Android 16
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 现象、报错信息，以及和预期有什么不同。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 看到 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图（可选）
+      description: 请只贴脱敏后的相关日志或截图。不要包含密钥、验证码、聊天记录或其他个人信息。
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue，确认不是重复问题。
+          required: true
+        - label: 我已检查并移除日志中的密钥、验证码、聊天记录等敏感信息。
+          required: true
