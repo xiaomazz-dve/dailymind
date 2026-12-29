@@ -6,6 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.SurfaceTexture;
 import android.graphics.drawable.GradientDrawable;
@@ -65,10 +66,16 @@ public class MainActivity extends Activity {
     private static final long CLIPBOARD_PASTE_WAIT_MS = 800L;
     private static final Pattern CLIPBOARD_URL_PATTERN = Pattern.compile("https?://[^\\s]+");
     private static final String CLIPBOARD_URL_TRAILING = ".,;:!?\"'，。；：！？、。";
+    private static final long BRIDGE_CALL_WAIT_MS = 1500L;
+    private static final int MAX_TOAST_CHARS = 500;
+    private static final int MAX_SHARES_CHARS = 1024 * 1024;
+    private static final int MAX_SAVE_NAME_CHARS = 120;
+    private static final long MAX_SAVE_BASE64_CHARS = 32L * 1024 * 1024;
+    private static final int MAX_MIME_CHARS = 100;
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
-    private int port;
+    private volatile int port;
     private String token;
     private String appBaseUrl;
     private boolean backendReady = false;
@@ -118,25 +125,43 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (callback == null) return false;
+                // 只为本机应用页面打开文件选择；其它来源直接拒绝并回传空结果，避免页面一直等待。
+                if (!isCurrentLocalOrigin(currentWebViewUrlSafe())) {
+                    try {
+                        callback.onReceiveValue(null);
+                    } catch (Throwable ignored) {
+                    }
+                    return false;
+                }
                 if (filePathCallback != null) {
-                    filePathCallback.onReceiveValue(null);
+                    try {
+                        filePathCallback.onReceiveValue(null);
+                    } catch (Throwable ignored) {
+                    }
                 }
                 filePathCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("*/*");
-                if (params != null) {
-                    String[] accept = params.getAcceptTypes();
-                    if (accept != null && accept.length > 0 && accept[0] != null && !accept[0].isEmpty()) {
-                        String a = accept[0].trim();
-                        if (a.contains("/")) {
-                            intent.setType(a);
+                try {
+                    if (params != null) {
+                        String[] accept = params.getAcceptTypes();
+                        if (accept != null && accept.length > 0 && accept[0] != null && !accept[0].isEmpty()) {
+                            String a = accept[0].trim();
+                            if (a.contains("/")) {
+                                String safeMime = sanitizeMimeType(a);
+                                if (!safeMime.isEmpty()) {
+                                    intent.setType(safeMime);
+                                }
+                            }
                         }
                     }
+                } catch (Throwable ignored) {
                 }
                 try {
                     startActivityForResult(Intent.createChooser(intent, "选择文件"), FILE_CHOOSER_REQUEST);
-                } catch (Exception ignored) {
+                } catch (Throwable ignored) {
                     filePathCallback = null;
                     return false;
                 }
@@ -146,20 +171,45 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url != null && url.startsWith("http://127.0.0.1:")) {
-                    return false;
-                }
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                } catch (Exception ignored) {
-                    // 没有可打开链接的应用时忽略
+                if (url == null) return true;
+                // 只有当前后端端口上的页面留在 WebView 里；其它 127.0.0.1 端口不当作应用页面。
+                if (isCurrentLocalOrigin(url)) return false;
+                if (isOfflineAssetUrl(url) || "about:blank".equals(url)) return false;
+                if (isHttpOrHttpsUrl(url)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (Throwable ignored) {
+                        // 没有可打开链接的应用时忽略
+                    }
                 }
                 return true;
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url == null) return;
+                if (isCurrentLocalOrigin(url) || isOfflineAssetUrl(url) || "about:blank".equals(url)) {
+                    return;
+                }
+                // 本 WebView 只承载应用自己的页面。被意外导航到其它来源时立刻停掉，
+                // http/https 交给系统浏览器，避免让外部页面继续持有 JS 桥。
+                try {
+                    view.stopLoading();
+                } catch (Throwable ignored) {
+                }
+                if (isHttpOrHttpsUrl(url)) {
+                    openExternalUrl(url);
+                }
+                try {
+                    view.loadUrl("about:blank");
+                } catch (Throwable ignored) {
+                }
+            }
+
+            @Override
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                if (failingUrl != null && failingUrl.startsWith("http://127.0.0.1:")) {
+                if (isCurrentLocalOrigin(failingUrl)) {
                     hideSplashLayer();
                     view.clearHistory();
                     view.loadUrl("file:///android_asset/offline.html");
@@ -168,7 +218,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (url != null && url.startsWith("http://127.0.0.1:")) {
+                if (isCurrentLocalOrigin(url)) {
                     hideSplashLayer();
                     view.evaluateJavascript(
                             "window.__dshSharePing && window.__dshSharePing();", null);
@@ -344,6 +394,131 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             return 20000 + (int) (Math.random() * 20000);
         }
+    }
+
+    /**
+     * 只信任应用自己这个后端端口：http://127.0.0.1:<port>。
+     * 其它 127.0.0.1 端口、其它主机、其它协议一律不算本机应用源。
+     */
+    private boolean isCurrentLocalOrigin(String url) {
+        if (url == null) return false;
+        if (port <= 0 || port > 65535) return false;
+        String origin = "http://127.0.0.1:" + port;
+        if (!url.startsWith(origin)) return false;
+        if (url.length() == origin.length()) return true;
+        char next = url.charAt(origin.length());
+        return next == '/' || next == '?' || next == '#';
+    }
+
+    /** 应用自带的离线页地址：只用于离线提示和重试，不是本机后端页面。 */
+    private static boolean isOfflineAssetUrl(String url) {
+        return "file:///android_asset/offline.html".equals(url);
+    }
+
+    private static boolean isHttpOrHttpsUrl(String url) {
+        if (url == null) return false;
+        return url.regionMatches(true, 0, "http://", 0, 7)
+                || url.regionMatches(true, 0, "https://", 0, 8);
+    }
+
+    private void openExternalUrl(String url) {
+        if (!isHttpOrHttpsUrl(url)) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Throwable ignored) {
+            // 没有可打开链接的应用时忽略
+        }
+    }
+
+    /** 只能在主线程读取 WebView 当前地址；异常时按空串处理。 */
+    private String currentWebViewUrlSafe() {
+        try {
+            if (webView == null) return "";
+            String url = webView.getUrl();
+            return url == null ? "" : url;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /**
+     * JS 桥方法跑在 JavaBridge 线程：读取当前页面地址要回主线程并限时等待。
+     * 超时、异常、读不到地址都按不可信处理。
+     */
+    private boolean isTrustedBridgePage(final boolean allowOfflineAsset) {
+        final String url;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            url = currentWebViewUrlSafe();
+        } else {
+            final AtomicReference<String> result = new AtomicReference<String>("");
+            final CountDownLatch latch = new CountDownLatch(1);
+            try {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            result.set(currentWebViewUrlSafe());
+                        } finally {
+                            latch.countDown();
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                return false;
+            }
+            try {
+                if (!latch.await(BRIDGE_CALL_WAIT_MS, TimeUnit.MILLISECONDS)) return false;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            url = result.get();
+        }
+        if (isCurrentLocalOrigin(url)) return true;
+        return allowOfflineAsset && isOfflineAssetUrl(url);
+    }
+
+    private boolean isTrustedBridgeCaller() {
+        return isTrustedBridgePage(false);
+    }
+
+    /** 只接受简单的 type/subtype，过长或带非法字符的一律返回空串。 */
+    private static String sanitizeMimeType(String mimeType) {
+        if (mimeType == null) return "";
+        String value = mimeType.trim();
+        if (value.isEmpty() || value.length() > MAX_MIME_CHARS) return "";
+        int slashes = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '/') {
+                slashes++;
+                continue;
+            }
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) continue;
+            if (c == '.' || c == '+' || c == '-' || c == '_' || c == '*') continue;
+            return "";
+        }
+        if (slashes != 1) return "";
+        int slash = value.indexOf('/');
+        if (slash <= 0 || slash == value.length() - 1) return "";
+        return value;
+    }
+
+    /** 文件名去路径/控制字符并限制长度；空名回落到备份默认名。 */
+    private static String sanitizeSaveFileName(String fileName) {
+        String raw = fileName == null ? "backup.dmbackup" : fileName.trim();
+        String safe = raw.replaceAll("[\\\\/\\x00-\\x1F:*?\"<>|]", "_");
+        if (safe.isEmpty() || safe.equals(".") || safe.equals("..")) safe = "backup.dmbackup";
+        if (safe.length() > MAX_SAVE_NAME_CHARS) {
+            String ext = "";
+            int dot = safe.lastIndexOf('.');
+            if (dot > 0 && safe.length() - dot <= 12) {
+                ext = safe.substring(dot);
+            }
+            int keep = Math.max(1, MAX_SAVE_NAME_CHARS - ext.length());
+            safe = safe.substring(0, Math.min(keep, safe.length())) + ext;
+        }
+        return safe;
     }
 
     /**
@@ -688,7 +863,10 @@ public class MainActivity extends Activity {
                 if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
                     results = new Uri[]{data.getData()};
                 }
-                filePathCallback.onReceiveValue(results);
+                try {
+                    filePathCallback.onReceiveValue(results);
+                } catch (Throwable ignored) {
+                }
                 filePathCallback = null;
             }
             return;
@@ -768,6 +946,7 @@ public class MainActivity extends Activity {
 
     private void notifySaveResult(final boolean ok, final String message) {
         if (webView == null) return;
+        if (!isCurrentLocalOrigin(currentWebViewUrlSafe())) return;
         try {
             String payload = "window.__dmSaveFileResult && window.__dmSaveFileResult("
                     + (ok ? "true" : "false") + "," + JSONObject.quote(message == null ? "" : message) + ")";
@@ -777,6 +956,7 @@ public class MainActivity extends Activity {
     }
 
     private void startSaveFile(String fileName, String base64Data, String mimeType) {
+        if (!isCurrentLocalOrigin(currentWebViewUrlSafe())) return;
         if (pendingSaveBase64 != null) {
             notifySaveResult(false, "上一次保存还没完成，请稍等");
             return;
@@ -785,16 +965,18 @@ public class MainActivity extends Activity {
             notifySaveResult(false, "没有可保存的内容");
             return;
         }
-        String safeName = fileName == null
-                ? "backup.dmbackup"
-                : fileName.replaceAll("[\\\\/\\x00-\\x1F:*?\"<>|]", "_");
-        if (safeName.isEmpty()) safeName = "backup.dmbackup";
+        if (base64Data.length() > MAX_SAVE_BASE64_CHARS) {
+            notifySaveResult(false, "备份文件太大，当前版本不支持保存");
+            return;
+        }
+        String safeName = sanitizeSaveFileName(fileName);
+        String safeMime = sanitizeMimeType(mimeType);
         pendingSaveBase64 = base64Data;
         pendingSaveName = safeName;
         try {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType(mimeType == null || mimeType.isEmpty() ? "application/octet-stream" : mimeType);
+            intent.setType(safeMime.isEmpty() ? "application/octet-stream" : safeMime);
             intent.putExtra(Intent.EXTRA_TITLE, safeName);
             startActivityForResult(intent, SAVE_FILE_REQUEST);
         } catch (Throwable t) {
@@ -934,6 +1116,7 @@ public class MainActivity extends Activity {
         try {
             String current = webView.getUrl();
             if (current == null || !current.startsWith("http://127.0.0.1:")) return;
+            if (!isCurrentLocalOrigin(current)) return;
             String js = "window.__dmClipboard && window.__dmClipboard("
                     + JSONObject.quote(url) + ")";
             webView.evaluateJavascript(js, null);
@@ -1035,49 +1218,80 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public String consumeShares() {
-            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-            return prefs.getString("shares", "[]");
+            if (!isTrustedBridgeCaller()) return "[]";
+            try {
+                SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+                String raw = prefs.getString("shares", "[]");
+                if (raw == null || raw.length() > MAX_SHARES_CHARS) return "[]";
+                return raw;
+            } catch (Throwable t) {
+                return "[]";
+            }
         }
 
         @JavascriptInterface
         public void commitShares(final String raw) {
-            if (raw == null) return;
-            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-            prefs.edit().putString("shares", raw).apply();
+            if (!isTrustedBridgeCaller()) return;
+            if (raw == null || raw.length() > MAX_SHARES_CHARS) return;
+            try {
+                // 分享队列必须是 JSON 数组；坏值不写入，免得把已有队列弄坏。
+                JSONArray parsed = new JSONArray(raw);
+                if (parsed == null) return;
+            } catch (Throwable t) {
+                return;
+            }
+            try {
+                SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+                prefs.edit().putString("shares", raw).apply();
+            } catch (Throwable ignored) {
+            }
         }
 
         @JavascriptInterface
         public void toast(final String message) {
+            if (!isTrustedBridgeCaller()) return;
+            if (message == null) return;
+            final String text = message.length() > MAX_TOAST_CHARS
+                    ? message.substring(0, MAX_TOAST_CHARS)
+                    : message;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    android.widget.Toast.makeText(MainActivity.this, message,
-                            android.widget.Toast.LENGTH_SHORT).show();
+                    try {
+                        android.widget.Toast.makeText(MainActivity.this, text,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    } catch (Throwable ignored) {
+                    }
                 }
             });
         }
 
         @JavascriptInterface
         public String version() {
+            if (!isTrustedBridgeCaller()) return "";
             try {
                 return MainActivity.this.getPackageManager()
                         .getPackageInfo(MainActivity.this.getPackageName(), 0).versionName;
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 return "";
             }
         }
 
         @JavascriptInterface
         public void pinShortcut() {
+            if (!isTrustedBridgeCaller()) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
                     try {
                         ShortcutHelper.pin(MainActivity.this);
-                    } catch (Exception exc) {
-                        android.widget.Toast.makeText(MainActivity.this,
-                                exc.getMessage() == null ? "添加主屏幕失败" : exc.getMessage(),
-                                android.widget.Toast.LENGTH_SHORT).show();
+                    } catch (Throwable exc) {
+                        try {
+                            android.widget.Toast.makeText(MainActivity.this,
+                                    exc.getMessage() == null ? "添加主屏幕失败" : exc.getMessage(),
+                                    android.widget.Toast.LENGTH_SHORT).show();
+                        } catch (Throwable ignored) {
+                        }
                     }
                 }
             });
@@ -1085,6 +1299,8 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void retry() {
+            // 离线页是应用自带的 asset，启动失败时也要能点重试；其它来源不信任。
+            if (!isTrustedBridgePage(true)) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -1096,6 +1312,7 @@ public class MainActivity extends Activity {
         /** 让 JS 把导出的备份字节交回原生，由用户用系统文件选择器选保存位置（SAF）。 */
         @JavascriptInterface
         public void saveFile(final String fileName, final String base64Data, final String mimeType) {
+            if (!isTrustedBridgeCaller()) return;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -1107,11 +1324,13 @@ public class MainActivity extends Activity {
         /** 剪贴板监听开关：默认关闭。 */
         @JavascriptInterface
         public boolean getClipboardWatch() {
+            if (!isTrustedBridgeCaller()) return false;
             return isClipboardWatchEnabled();
         }
 
         @JavascriptInterface
         public void setClipboardWatch(final boolean enabled) {
+            if (!isTrustedBridgeCaller()) return;
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             if (!enabled) {
                 prefs.edit()
@@ -1133,6 +1352,7 @@ public class MainActivity extends Activity {
         /** 手动点「粘贴剪贴板」时读取当前剪贴板文本；空或不可读返回空串。 */
         @JavascriptInterface
         public String getClipboardText() {
+            if (!isTrustedBridgeCaller()) return "";
             try {
                 return readClipboardTextSafe();
             } catch (Throwable t) {
